@@ -1,0 +1,186 @@
+// Backend audio client ported from the Swaroop frontend. UI is Parasocials-only.
+const DEFAULT_CREATOR_ID = 'madhuri-jain-grover';
+const params = new URLSearchParams(location.search);
+const creatorId = params.get('creator') || DEFAULT_CREATOR_ID;
+const BACKEND_WS_URL = window.CREATOR_BACKEND_WS_URL || '';
+
+const timer = document.querySelector('#timer');
+const status = document.querySelector('#connection-status');
+const muteButton = document.querySelector('#mute-button');
+const leaveButton = document.querySelector('.hang-up');
+const backButton = document.querySelector('.back');
+
+let remaining = 15 * 60;
+let timerHandle;
+let ws;
+let mic;
+let outputContext;
+let outputGain;
+let playhead = 0;
+let sourceNodes = [];
+let sourceEndPromises = [];
+let ttsActive = false;
+let ttsSampleRate = 16000;
+let backendCapturePaused = false;
+let resumeCaptureAfterPlayback = false;
+let manuallyMuted = false;
+
+const setStatus = (text, state = 'connecting') => { status.textContent = text; status.dataset.state = state; };
+const drawTimer = () => { const minutes = Math.floor(remaining / 60); const seconds = remaining % 60; timer.textContent = `${minutes}:${String(seconds).padStart(2, '0')}`; timer.dateTime = `PT${minutes}M${seconds}S`; };
+
+const getAudioContext = () => {
+  if (!outputContext || outputContext.state === 'closed') {
+    const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+    outputContext = new AudioContextCtor();
+    outputGain = outputContext.createGain();
+    outputGain.gain.value = 1;
+    outputGain.connect(outputContext.destination);
+    playhead = outputContext.currentTime;
+    sourceEndPromises = [];
+  }
+  return outputContext;
+};
+
+const scheduleBuffer = buffer => {
+  const context = getAudioContext();
+  const source = context.createBufferSource();
+  source.buffer = buffer;
+  source.connect(outputGain);
+  const ended = new Promise(resolve => { source.onended = () => { sourceNodes = sourceNodes.filter(node => node !== source); resolve(); }; });
+  sourceEndPromises.push(ended);
+  sourceNodes.push(source);
+  if (playhead < context.currentTime) playhead = context.currentTime;
+  source.start(playhead);
+  playhead += buffer.duration;
+};
+
+const stopPlaybackImmediately = () => {
+  sourceNodes.forEach(node => { try { node.stop(0); } catch { /* already stopped */ } });
+  sourceNodes = [];
+  sourceEndPromises = [];
+  if (outputContext && outputContext.state !== 'closed') outputContext.close();
+  outputContext = null;
+  playhead = 0;
+};
+
+const processBinaryChunk = arrayBuffer => {
+  const int16 = new Int16Array(arrayBuffer);
+  const float32 = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i += 1) float32[i] = int16[i] / 32768;
+  const context = getAudioContext();
+  const buffer = context.createBuffer(1, float32.length, ttsSampleRate);
+  buffer.copyToChannel(float32, 0, 0);
+  scheduleBuffer(buffer);
+};
+
+const syncCapture = () => {
+  if (!mic) return;
+  if (backendCapturePaused || manuallyMuted) mic.pause();
+  else mic.resume();
+};
+
+const resumeAfterPlayback = () => {
+  const pending = [...sourceEndPromises];
+  const resume = () => { resumeCaptureAfterPlayback = false; backendCapturePaused = false; syncCapture(); };
+  if (pending.length) Promise.all(pending).then(resume); else resume();
+};
+
+const startStreamingMic = async socket => {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
+  const context = new AudioContextCtor({ sampleRate: 48000 });
+  if (context.state === 'suspended') await context.resume();
+  const source = context.createMediaStreamSource(stream);
+  const workletSource = `class MicCaptureProcessor extends AudioWorkletProcessor { process(inputs, outputs) { const input = inputs[0]?.[0]; if (input) { const samples = input.slice(); this.port.postMessage(samples, [samples.buffer]); } for (const output of outputs) for (const channel of output) channel.fill(0); return true; } } registerProcessor('mic-capture-processor', MicCaptureProcessor);`;
+  const workletUrl = URL.createObjectURL(new Blob([workletSource], { type: 'application/javascript' }));
+  await context.audioWorklet.addModule(workletUrl);
+  URL.revokeObjectURL(workletUrl);
+  const processor = new AudioWorkletNode(context, 'mic-capture-processor', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers' });
+  source.connect(processor);
+  processor.connect(context.destination);
+
+  let isSpeaking = false;
+  let lastSpeechTs = 0;
+  let noiseSum = 0;
+  let noiseCount = 0;
+  let streamStartTime = performance.now();
+  let paused = false;
+  let sampleBuffer = new Float32Array(0);
+  const FRAME_SIZE = 320;
+  const energyThreshold = 0.01;
+  const silenceMs = 600;
+
+  processor.port.onmessage = event => {
+    if (socket.readyState !== WebSocket.OPEN || paused) return;
+    const input = event.data;
+    const ratio = context.sampleRate / 16000;
+    const downsampled = new Float32Array(Math.floor(input.length / ratio));
+    for (let i = 0; i < downsampled.length; i += 1) downsampled[i] = input[Math.floor(i * ratio)];
+    let energySum = 0;
+    for (let i = 0; i < downsampled.length; i += 1) energySum += downsampled[i] * downsampled[i];
+    const rms = Math.sqrt(energySum / Math.max(1, downsampled.length));
+    if (performance.now() - streamStartTime < 500) { noiseSum += rms; noiseCount += 1; }
+    const threshold = noiseCount ? Math.max(energyThreshold, (noiseSum / noiseCount) * 3) : energyThreshold;
+    const now = performance.now();
+    if (rms >= threshold) { lastSpeechTs = now; if (!isSpeaking) { isSpeaking = true; setStatus('Listening', 'connected'); socket.send(JSON.stringify({ type: 'speech_start' })); } }
+    else if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; setStatus('Connecting…'); socket.send(JSON.stringify({ type: 'speech_end' })); }
+    const merged = new Float32Array(sampleBuffer.length + downsampled.length);
+    merged.set(sampleBuffer); merged.set(downsampled, sampleBuffer.length); sampleBuffer = merged;
+    let offset = 0;
+    while (sampleBuffer.length - offset >= FRAME_SIZE) {
+      const pcm16 = new Int16Array(FRAME_SIZE);
+      for (let i = 0; i < FRAME_SIZE; i += 1) { const s = Math.max(-1, Math.min(1, sampleBuffer[offset + i])); pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+      socket.send(pcm16.buffer); offset += FRAME_SIZE;
+    }
+    sampleBuffer = sampleBuffer.slice(offset);
+  };
+  return {
+    pause: () => { if (!paused) { paused = true; sampleBuffer = new Float32Array(0); isSpeaking = false; } },
+    resume: () => { if (paused) { paused = false; sampleBuffer = new Float32Array(0); noiseSum = 0; noiseCount = 0; streamStartTime = performance.now(); lastSpeechTs = 0; } },
+    stop: () => { if (isSpeaking && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'speech_end' })); processor.port.close(); processor.disconnect(); source.disconnect(); stream.getTracks().forEach(track => track.stop()); context.close(); },
+  };
+};
+
+const connect = () => {
+  if (!BACKEND_WS_URL) { setStatus('Backend URL not configured', 'error'); return; }
+  setStatus('Connecting…');
+  ws = new WebSocket(BACKEND_WS_URL);
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = async () => {
+    ttsActive = false;
+    try { mic = await startStreamingMic(ws); syncCapture(); setStatus('Listening', 'connected'); }
+    catch { setStatus('Microphone unavailable', 'error'); }
+  };
+  ws.onmessage = event => {
+    if (event.data instanceof ArrayBuffer) { ttsActive = true; setStatus('Speaking', 'connected'); processBinaryChunk(event.data); return; }
+    try {
+      const message = JSON.parse(event.data);
+      if (message.type === 'tts_start') { ttsActive = true; setStatus('Speaking', 'connected'); ttsSampleRate = message.sample_rate ?? 16000; }
+      if (message.type === 'capture_pause') { resumeCaptureAfterPlayback = false; backendCapturePaused = true; syncCapture(); }
+      if (message.type === 'capture_resume') { resumeCaptureAfterPlayback = true; resumeAfterPlayback(); }
+      if (message.type === 'tts_end') {
+        const pending = [...sourceEndPromises];
+        const finish = () => { ttsActive = false; setStatus('Listening', 'connected'); if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
+        if (pending.length) Promise.all(pending).then(finish); else finish();
+      }
+      if (message.type === 'tts_stop') { stopPlaybackImmediately(); ttsActive = false; setStatus('Listening', 'connected'); }
+    } catch { /* Ignore unknown control messages. */ }
+  };
+  ws.onerror = () => setStatus('Connection failed', 'error');
+  ws.onclose = () => { if (remaining) setStatus('Disconnected', 'error'); };
+};
+
+const endCall = () => {
+  clearInterval(timerHandle);
+  mic?.stop(); mic = null;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
+  stopPlaybackImmediately();
+  location.href = './index.html';
+};
+
+drawTimer();
+timerHandle = setInterval(() => { remaining = Math.max(0, remaining - 1); drawTimer(); if (!remaining) endCall(); }, 1000);
+muteButton.addEventListener('click', () => { manuallyMuted = !manuallyMuted; syncCapture(); muteButton.setAttribute('aria-pressed', String(manuallyMuted)); muteButton.setAttribute('aria-label', manuallyMuted ? 'Unmute microphone' : 'Mute microphone'); });
+leaveButton.addEventListener('click', endCall);
+backButton.addEventListener('click', endCall);
+connect();

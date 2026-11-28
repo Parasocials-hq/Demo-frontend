@@ -1,0 +1,10 @@
+{
+  "name": "parasocials-frontends",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node scripts/build-demos.mjs",
+    "clean": "node scripts/build-demos.mjs --clean",
+    "dev": "npm run build && node scripts/serve.mjs"
+  }
+}
