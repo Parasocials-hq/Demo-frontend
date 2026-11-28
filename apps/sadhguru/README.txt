@@ -22,7 +22,7 @@ The full browser-side audio client from the Swaroop frontend is included:
 
 CONFIGURATION
 For Vercel, set this environment variable and redeploy:
-  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/sadhguru
+  NEXT_PUBLIC_BACKEND_WS_BASE_URL=wss://finished-yorkshire-subscribers-charm.trycloudflare.com/ws/audio
 
 The expected backend route is /ws/audio/sadhguru. This frontend does not include
 that backend service or credentials.
