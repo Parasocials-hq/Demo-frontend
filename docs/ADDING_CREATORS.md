@@ -21,7 +21,10 @@ The skill updates the creator copy, portrait, `app.js`, `conversation.html`, `co
 
 ## Connect and test
 
-The matching backend route should be `/ws/audio/virat-kohli`. Run `npm run dev`, open `http://localhost:4173/virat-kohli/`, test the full voice flow, then commit and push:
+The matching backend route should be `/ws/audio/virat-kohli`. Set one Vercel
+environment variable, `NEXT_PUBLIC_BACKEND_WS_BASE_URL`, to
+`wss://api.parasocials.co/ws/audio`; each app appends its own creator slug.
+Run `npm run dev`, open `http://localhost:4173/virat-kohli/`, test the full voice flow, then commit and push:
 
 ```sh
 git add apps/virat-kohli

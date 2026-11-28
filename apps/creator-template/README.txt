@@ -25,7 +25,7 @@ The full browser-side audio client from the Swaroop frontend is included:
 
 CONFIGURATION
 For Vercel, set this environment variable and redeploy:
-  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/creator-id
+  NEXT_PUBLIC_BACKEND_WS_BASE_URL=wss://api.parasocials.co/ws/audio
 
 api/config.js makes that Vercel environment variable available to the static
 call page at runtime. For another host, set window.CREATOR_BACKEND_WS_URL in
