@@ -23,7 +23,7 @@ The full browser-side audio client from the Swaroop frontend is included:
 
 CONFIGURATION
 For Vercel, set this environment variable and redeploy:
-  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/madhuri-grover
+  NEXT_PUBLIC_BACKEND_WS_URL=wss://finished-yorkshire-subscribers-charm.trycloudflare.com/ws/audio/madhuri-grover
 
 api/config.js makes that Vercel environment variable available to the static
 call page at runtime. For another host, set window.CREATOR_BACKEND_WS_URL in
