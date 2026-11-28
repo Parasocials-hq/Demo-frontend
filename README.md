@@ -26,7 +26,7 @@ runtime value takes precedence when the app is deployed.
 Import this repository into Vercel, keep the build command as `npm run build`,
 and attach `demos.parasocials.co`. Set one deployment-wide
 `NEXT_PUBLIC_BACKEND_WS_BASE_URL` to the WebSocket base, for example
-`wss://api.parasocials.co/ws/audio`. Each static demo appends its own creator
+`wss://finished-yorkshire-subscribers-charm.trycloudflare.com/ws/audio`. Each static demo appends its own creator
 identifier automatically. The static demos will be available at
 `https://demos.parasocials.co/<slug>/`.
 

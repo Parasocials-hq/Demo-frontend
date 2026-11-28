@@ -23,7 +23,7 @@ The skill updates the creator copy, portrait, `app.js`, `conversation.html`, `co
 
 The matching backend route should be `/ws/audio/virat-kohli`. Set one Vercel
 environment variable, `NEXT_PUBLIC_BACKEND_WS_BASE_URL`, to
-`wss://api.parasocials.co/ws/audio`; each app appends its own creator slug.
+`wss://finished-yorkshire-subscribers-charm.trycloudflare.com/ws/audio`; each app appends its own creator slug.
 Run `npm run dev`, open `http://localhost:4173/virat-kohli/`, test the full voice flow, then commit and push:
 
 ```sh
