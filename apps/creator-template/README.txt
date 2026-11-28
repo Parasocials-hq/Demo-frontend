@@ -1,12 +1,13 @@
-PARASOCIALS FRONTEND — LIONEL MESSI
+PARASOCIALS FRONTEND — REUSABLE CREATOR TEMPLATE
 
 Open index.html to customize the page. No build step is required.
 
-CREATOR CUSTOMIZATION
-The public Instagram profile at https://www.instagram.com/leomessi/?hl=en was used
-for the name, positioning, and conversation topics. Instagram was unavailable in the
-browser workflow, so assets/leomessi.jpg is a bundled fallback portrait and should be
-replaced with an approved Lionel Messi image before production use.
+CREATOR PLACEHOLDERS
+1. Replace assets/creator-placeholder.svg with a creator portrait.
+2. In index.html, replace Creator name, YOUR CREATOR TAGLINE, the bio, and
+   the three topic chips.
+3. In app.js, change creator-id to the identifier your backend expects.
+4. In conversation.html, replace the same name and portrait.
 
 CALL SCREEN
 The call screen automatically center-crops the selected portrait to a 1:1
@@ -24,10 +25,7 @@ The full browser-side audio client from the Swaroop frontend is included:
 
 CONFIGURATION
 For Vercel, set this environment variable and redeploy:
-  NEXT_PUBLIC_BACKEND_WS_URL=wss://api.parasocials.co/ws/audio/leomessi
-
-The current backend repository does not yet define a `/ws/audio/leomessi` route;
-add the approved Messi persona and voice configuration before enabling production calls.
+  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/creator-id
 
 api/config.js makes that Vercel environment variable available to the static
 call page at runtime. For another host, set window.CREATOR_BACKEND_WS_URL in

@@ -1,7 +1,8 @@
 # Parasocials creator frontends
 
-One GitHub monorepo for static creator demos. Add a new creator by copying the
-template into `apps/<slug>/`, then run `npm run build`.
+One GitHub monorepo for static creator demos. The reusable starting point is in
+`apps/creator-template/`. Copy it into `apps/<slug>/`, customize it with the
+creator-social-frontend skill, then run `npm run build`.
 
 ## Local preview and backend testing
 
@@ -10,7 +11,7 @@ npm run dev
 ```
 
 Start the FastAPI backend separately (the backend defaults to port 8000), then
-open `http://localhost:4173/demos/leomessi/`. On localhost, each demo uses a
+open `http://localhost:4173/demos/creator-template/` after adding a creator. On localhost, each demo uses a
 `ws://127.0.0.1:8000/ws/audio/<persona>` URL automatically. The local server
 also exposes `/api/config.js`, matching the deployed Vercel layout.
 
@@ -25,6 +26,5 @@ and attach `parasocials.co`. Set `NEXT_PUBLIC_BACKEND_WS_URL` to the stable
 WebSocket endpoint. The static demos will be available at
 `https://parasocials.co/demos/<slug>/`.
 
-The existing backend exposes persona routes under `/ws/audio/<persona>`. The
-new Messi demo expects `/ws/audio/leomessi`; add that approved persona route
-before enabling production calls.
+The existing backend exposes persona routes under `/ws/audio/<persona>`. Add
+the matching approved persona route before enabling production calls.

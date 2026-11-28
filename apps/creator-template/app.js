@@ -1,5 +1,5 @@
 // Set this to your existing conversation URL when integrating.
-// The creator identifier and selected theme are appended as query parameters.
+// The placeholder creator identifier and selected theme are appended as query parameters.
 const TALK_URL = './conversation.html?view=normal-call';
 document.querySelector('.theme')?.addEventListener('click', event => {
   const dark = document.documentElement.dataset.theme !== 'dark';
@@ -9,7 +9,7 @@ document.querySelector('.theme')?.addEventListener('click', event => {
 document.querySelector('#session-form')?.addEventListener('submit', event => {
   event.preventDefault();
   const url = new URL(TALK_URL, location.href);
-  url.searchParams.set('creator', 'madhuri-jain-grover');
+  url.searchParams.set('creator', 'creator-name');
   url.searchParams.set('theme', document.documentElement.dataset.theme);
   location.href = url.href;
 });
