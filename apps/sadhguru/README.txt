@@ -1,0 +1,34 @@
+PARASOCIALS FRONTEND — SADHGURU
+
+Open index.html to customize the page. No build step is required.
+
+CREATOR CUSTOMIZATION
+The landing page and call screen are customized for Sadhguru using the supplied
+portrait at assets/sadhguru.webp. The conversation identifier is "sadhguru".
+
+CALL SCREEN
+The call screen automatically center-crops the selected portrait to a 1:1
+square before applying the circular mask. It includes a 15-minute timer, mute,
+and end-call controls.
+
+BACKEND CLIENT
+The full browser-side audio client from the Swaroop frontend is included:
+- WebSocket connection
+- 16 kHz PCM16 microphone streaming in 20 ms frames
+- Calibrated voice activity detection (speech_start / speech_end)
+- PCM16 TTS playback queue
+- tts_start, tts_end, tts_stop, capture_pause, and capture_resume controls
+- microphone, audio, socket, and timer cleanup on end call
+
+CONFIGURATION
+For Vercel, set this environment variable and redeploy:
+  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/sadhguru
+
+The expected backend route is /ws/audio/sadhguru. This frontend does not include
+that backend service or credentials.
+
+api/config.js makes that Vercel environment variable available to the static
+call page at runtime. For another host, set window.CREATOR_BACKEND_WS_URL in
+config.js instead. Copy .env.example as your starting point.
+
+No backend service or credentials are contained in this ZIP.
