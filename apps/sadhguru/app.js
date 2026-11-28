@@ -1,6 +1,6 @@
 // Set this to your existing conversation URL when integrating.
 // The creator identifier and selected theme are appended as query parameters.
-const TALK_URL = './conversation.html?view=normal-call';
+const TALK_URL = '/sadhguru/conversation.html?view=normal-call';
 document.querySelector('.theme')?.addEventListener('click', event => {
   const dark = document.documentElement.dataset.theme !== 'dark';
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
