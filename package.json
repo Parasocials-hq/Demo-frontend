@@ -3,6 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "add-creator": "node scripts/add-creator.mjs",
     "build": "node scripts/build-demos.mjs",
     "clean": "node scripts/build-demos.mjs --clean",
     "dev": "npm run build && node scripts/serve.mjs"

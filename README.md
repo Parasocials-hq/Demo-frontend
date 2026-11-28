@@ -4,6 +4,8 @@ One GitHub monorepo for static creator demos. The reusable starting point is in
 `apps/creator-template/`. Copy it into `apps/<slug>/`, customize it with the
 creator-social-frontend skill, then run `npm run build`.
 
+See `docs/ADDING_CREATORS.md` for the workflow and `npm run add-creator -- <slug>` helper.
+
 ## Local preview and backend testing
 
 ```sh
