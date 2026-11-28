@@ -9,7 +9,7 @@ cd /Users/bunnyy/Documents/Parasocials/Demo-frontend
 npm run add-creator -- virat-kohli
 ```
 
-The public URL will be `https://parasocials.co/demos/virat-kohli/`.
+The public URL will be `https://demos.parasocials.co/virat-kohli/`.
 
 ## Invoke the skill
 
@@ -21,7 +21,7 @@ The skill updates the creator copy, portrait, `app.js`, `conversation.html`, `co
 
 ## Connect and test
 
-The matching backend route should be `/ws/audio/virat-kohli`. Run `npm run dev`, open `http://localhost:4173/demos/virat-kohli/`, test the full voice flow, then commit and push:
+The matching backend route should be `/ws/audio/virat-kohli`. Run `npm run dev`, open `http://localhost:4173/virat-kohli/`, test the full voice flow, then commit and push:
 
 ```sh
 git add apps/virat-kohli

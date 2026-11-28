@@ -12,15 +12,15 @@ if (process.argv.includes('--clean')) {
 }
 
 await rm(outputDir, { recursive: true, force: true });
-await mkdir(join(outputDir, 'demos'), { recursive: true });
+await mkdir(outputDir, { recursive: true });
 await cp(join(root, 'api'), join(outputDir, 'api'), { recursive: true });
 
 for (const slug of (await readdir(appsDir, { withFileTypes: true }))
   .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
   .map(entry => entry.name)) {
-  await cp(join(appsDir, slug), join(outputDir, 'demos', slug), { recursive: true });
+  await cp(join(appsDir, slug), join(outputDir, slug), { recursive: true });
 }
 
-const landing = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Parasocials demos</title><meta http-equiv="refresh" content="0; url=/demos/leomessi/">`;
+const landing = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Parasocials demos</title><meta http-equiv="refresh" content="0; url=/leomessi/">`;
 await writeFile(join(outputDir, 'index.html'), landing);
-console.log(`Built ${await readdir(join(outputDir, 'demos')) .then(entries => entries.length)} demos into public/demos`);
+console.log(`Built ${await readdir(appsDir).then(entries => entries.filter(entry => !entry.startsWith('.')).length)} demos into public`);
