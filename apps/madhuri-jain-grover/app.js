@@ -8,7 +8,7 @@ document.querySelector('.theme')?.addEventListener('click', event => {
 document.querySelector('#session-form')?.addEventListener('submit', event => {
   event.preventDefault();
   const url = new URL(TALK_URL, location.href);
-  url.searchParams.set('creator', 'madhuri-jain-grover');
+  url.searchParams.set('creator', 'madhuri-grover');
   url.searchParams.set('theme', document.documentElement.dataset.theme);
   location.href = url.href;
 });

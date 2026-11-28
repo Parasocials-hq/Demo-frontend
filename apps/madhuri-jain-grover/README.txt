@@ -5,7 +5,7 @@ Open index.html to customize the page. No build step is required.
 CREATOR CUSTOMIZATION
 The landing page and call screen are customized for Madhuri Jain Grover using
 the supplied portrait at assets/madhuri-grover.jpg. The conversation identifier
-is "madhuri-jain-grover".
+is "madhuri-grover".
 
 CALL SCREEN
 The call screen automatically center-crops the selected portrait to a 1:1
@@ -23,11 +23,11 @@ The full browser-side audio client from the Swaroop frontend is included:
 
 CONFIGURATION
 For Vercel, set this environment variable and redeploy:
-  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/madhuri-jain-grover
+  NEXT_PUBLIC_BACKEND_WS_URL=wss://YOUR-BACKEND-DOMAIN/ws/audio/madhuri-grover
 
 api/config.js makes that Vercel environment variable available to the static
 call page at runtime. For another host, set window.CREATOR_BACKEND_WS_URL in
 config.js instead. Copy .env.example as your starting point.
 
-The expected backend route is /ws/audio/madhuri-jain-grover. This frontend does
+The expected backend route is /ws/audio/madhuri-grover. This frontend does
 not include that backend service or credentials.

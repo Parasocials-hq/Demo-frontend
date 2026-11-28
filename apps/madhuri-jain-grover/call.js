@@ -1,5 +1,5 @@
 // Backend audio client ported from the Swaroop frontend. UI is Parasocials-only.
-const DEFAULT_CREATOR_ID = 'madhuri-jain-grover';
+const DEFAULT_CREATOR_ID = 'madhuri-grover';
 const params = new URLSearchParams(location.search);
 const creatorId = params.get('creator') || DEFAULT_CREATOR_ID;
 const BACKEND_WS_URL = window.CREATOR_BACKEND_WS_URL || '';
