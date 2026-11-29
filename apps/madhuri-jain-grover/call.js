@@ -49,7 +49,9 @@ const scheduleBuffer = buffer => {
   const ended = new Promise(resolve => { source.onended = () => { sourceNodes = sourceNodes.filter(node => node !== source); resolve(); }; });
   sourceEndPromises.push(ended);
   sourceNodes.push(source);
-  if (playhead < context.currentTime) playhead = context.currentTime;
+  // When the queue has run dry (start of a reply, or the network fell
+  // behind), hold a small cushion so phone-network jitter doesn't break the voice.
+  if (playhead < context.currentTime + 0.005) playhead = context.currentTime + 0.2;
   source.start(playhead);
   playhead += buffer.duration;
 };
