@@ -24,6 +24,7 @@ let ttsSampleRate = 16000;
 let backendCapturePaused = false;
 let resumeCaptureAfterPlayback = false;
 let manuallyMuted = false;
+let quietUntil = 0;
 
 const callerName = (document.querySelector('.call-center h1') || {}).textContent || '';
 const setStatus = (text, state = 'connecting') => {
@@ -83,7 +84,7 @@ const processBinaryChunk = arrayBuffer => {
 
 const syncCapture = () => {
   if (!mic) return;
-  if (backendCapturePaused || manuallyMuted) mic.pause();
+  if (backendCapturePaused || manuallyMuted) mic.pause(manuallyMuted);
   else mic.resume();
 };
 
@@ -115,6 +116,7 @@ const startStreamingMic = async socket => {
 
   let isSpeaking = false;
   let lastSpeechTs = 0;
+  let loudSince = 0;
   const levels = [];
   let noiseFloor = 0;
   let sinceFloor = 0;
@@ -141,8 +143,17 @@ const startStreamingMic = async socket => {
     if (++sinceFloor >= 150) { sinceFloor = 0; const sorted = levels.slice().sort((a, b) => a - b); noiseFloor = sorted[Math.floor(sorted.length * 0.2)]; }
     const threshold = noiseFloor ? Math.max(energyThreshold, noiseFloor * 3) : energyThreshold;
     const now = performance.now();
-    if (rms >= threshold) { lastSpeechTs = now; if (!isSpeaking) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); } }
-    else if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
+    // Speech has to last 120 ms (a tap or click is shorter), and the moment
+    // right after a tap on the call buttons never counts: the finger's thump
+    // lands next to the mic just before Mute registers.
+    if (rms >= threshold) {
+      lastSpeechTs = now;
+      if (!loudSince) loudSince = now;
+      if (!isSpeaking && now - loudSince >= 120 && now > quietUntil) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); }
+    } else {
+      if (now - lastSpeechTs > 80) loudSince = 0;
+      if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
+    }
     const merged = new Float32Array(sampleBuffer.length + downsampled.length);
     merged.set(sampleBuffer); merged.set(downsampled, sampleBuffer.length); sampleBuffer = merged;
     let offset = 0;
@@ -154,7 +165,7 @@ const startStreamingMic = async socket => {
     sampleBuffer = sampleBuffer.slice(offset);
   };
   return {
-    pause: () => { if (!paused) { paused = true; sampleBuffer = new Float32Array(0); isSpeaking = false; } },
+    pause: (manual = false) => { if (!paused) { if (manual && isSpeaking && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'speech_end' })); paused = true; sampleBuffer = new Float32Array(0); isSpeaking = false; } },
     resume: () => { if (paused) { paused = false; sampleBuffer = new Float32Array(0); streamStartTime = performance.now(); lastSpeechTs = 0; } },
     stop: () => { if (isSpeaking && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'speech_end' })); processor.port.close(); processor.disconnect(); source.disconnect(); stream.getTracks().forEach(track => track.stop()); context.close(); },
   };
@@ -199,6 +210,8 @@ const endCall = () => {
 
 drawTimer();
 timerHandle = setInterval(() => { remaining = Math.max(0, remaining - 1); drawTimer(); if (!remaining) endCall(); }, 1000);
+// Touching the screen near the mic makes a thump just before the click lands.
+document.querySelector('.call-controls')?.addEventListener('pointerdown', () => { quietUntil = performance.now() + 800; }, true);
 muteButton.addEventListener('click', () => { manuallyMuted = !manuallyMuted; syncCapture(); muteButton.setAttribute('aria-pressed', String(manuallyMuted)); muteButton.setAttribute('aria-label', manuallyMuted ? 'Unmute microphone' : 'Mute microphone'); });
 leaveButton.addEventListener('click', endCall);
 backButton.addEventListener('click', endCall);
