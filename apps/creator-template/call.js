@@ -94,7 +94,8 @@ const resumeAfterPlayback = () => {
 };
 
 const startStreamingMic = async socket => {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  // voiceIsolation: the phone's voice-focus mode where offered (ignored elsewhere).
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, voiceIsolation: true } });
   const AudioContextCtor = window.AudioContext || window.webkitAudioContext;
   const context = new AudioContextCtor({ sampleRate: 48000 });
   if (context.state === 'suspended') await context.resume();
@@ -104,13 +105,19 @@ const startStreamingMic = async socket => {
   await context.audioWorklet.addModule(workletUrl);
   URL.revokeObjectURL(workletUrl);
   const processor = new AudioWorkletNode(context, 'mic-capture-processor', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers' });
-  source.connect(processor);
+  // Cut traffic, fan and AC rumble below the voice.
+  if (context.createBiquadFilter) {
+    const highpass = context.createBiquadFilter();
+    highpass.type = 'highpass'; highpass.frequency.value = 90; highpass.Q.value = 0.7;
+    source.connect(highpass); highpass.connect(processor);
+  } else source.connect(processor);
   processor.connect(context.destination);
 
   let isSpeaking = false;
   let lastSpeechTs = 0;
-  let noiseSum = 0;
-  let noiseCount = 0;
+  const levels = [];
+  let noiseFloor = 0;
+  let sinceFloor = 0;
   let streamStartTime = performance.now();
   let paused = false;
   let sampleBuffer = new Float32Array(0);
@@ -127,8 +134,12 @@ const startStreamingMic = async socket => {
     let energySum = 0;
     for (let i = 0; i < downsampled.length; i += 1) energySum += downsampled[i] * downsampled[i];
     const rms = Math.sqrt(energySum / Math.max(1, downsampled.length));
-    if (performance.now() - streamStartTime < 500) { noiseSum += rms; noiseCount += 1; }
-    const threshold = noiseCount ? Math.max(energyThreshold, (noiseSum / noiseCount) * 3) : energyThreshold;
+    // The room's noise floor, re-read continuously from the last ~3 s (it
+    // was measured once, in the first half second, so a crowd that arrived
+    // later counted as speech and kept cutting the persona off).
+    levels.push(rms); if (levels.length > 1200) levels.shift();
+    if (++sinceFloor >= 150) { sinceFloor = 0; const sorted = levels.slice().sort((a, b) => a - b); noiseFloor = sorted[Math.floor(sorted.length * 0.2)]; }
+    const threshold = noiseFloor ? Math.max(energyThreshold, noiseFloor * 3) : energyThreshold;
     const now = performance.now();
     if (rms >= threshold) { lastSpeechTs = now; if (!isSpeaking) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); } }
     else if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
@@ -144,7 +155,7 @@ const startStreamingMic = async socket => {
   };
   return {
     pause: () => { if (!paused) { paused = true; sampleBuffer = new Float32Array(0); isSpeaking = false; } },
-    resume: () => { if (paused) { paused = false; sampleBuffer = new Float32Array(0); noiseSum = 0; noiseCount = 0; streamStartTime = performance.now(); lastSpeechTs = 0; } },
+    resume: () => { if (paused) { paused = false; sampleBuffer = new Float32Array(0); streamStartTime = performance.now(); lastSpeechTs = 0; } },
     stop: () => { if (isSpeaking && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: 'speech_end' })); processor.port.close(); processor.disconnect(); source.disconnect(); stream.getTracks().forEach(track => track.stop()); context.close(); },
   };
 };
