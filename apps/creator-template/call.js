@@ -25,7 +25,13 @@ let backendCapturePaused = false;
 let resumeCaptureAfterPlayback = false;
 let manuallyMuted = false;
 
-const setStatus = (text, state = 'connecting') => { status.textContent = text; status.dataset.state = state; };
+const callerName = (document.querySelector('.call-center h1') || {}).textContent || '';
+const setStatus = (text, state = 'connecting') => {
+  const talking = text === 'Talking';
+  status.textContent = talking && callerName ? `${callerName.split(' ')[0]} is talking` : text;
+  status.dataset.state = state;
+  document.body.classList.toggle('speaking', talking);
+};
 const drawTimer = () => { const minutes = Math.floor(remaining / 60); const seconds = remaining % 60; timer.textContent = `${minutes}:${String(seconds).padStart(2, '0')}`; timer.dateTime = `PT${minutes}M${seconds}S`; };
 
 const getAudioContext = () => {
