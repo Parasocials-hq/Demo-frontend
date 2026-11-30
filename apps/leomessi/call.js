@@ -183,7 +183,7 @@ const endCall = () => {
   mic?.stop(); mic = null;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
   stopPlaybackImmediately();
-  location.href = './index.html';
+  location.href = '/leomessi/';
 };
 
 drawTimer();
