@@ -48,6 +48,8 @@ const scheduleMusicSwell = async () => {
   musicGain.gain.setValueAtTime(0.6, end - 1.2);
   musicGain.gain.linearRampToValueAtTime(0, end);
   musicGain.connect(ctx.destination);
+  const an = ctx.createAnalyser(); an.fftSize = 2048; musicGain.connect(an);
+  window.__musicDbg = () => { const a = new Float32Array(2048); an.getFloatTimeDomainData(a); let e = 0; for (const v of a) e += v * v; return { ctx: ctx.state, now: +ctx.currentTime.toFixed(2), start: +start.toFixed(2), end: +end.toFixed(2), gain: +musicGain.gain.value.toFixed(2), rmsDb: +(10 * Math.log10(e / a.length + 1e-12)).toFixed(1), playing: !!musicSrc, bufSec: +buf.duration.toFixed(1) }; };
   const src = ctx.createBufferSource(); src.buffer = buf; src.connect(musicGain);
   src.onended = () => { if (musicSrc === src) musicSrc = null; };
   src.start(start); src.stop(end + 0.05);
