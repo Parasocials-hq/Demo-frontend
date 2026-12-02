@@ -3,6 +3,38 @@ const DEFAULT_CREATOR_ID = 'osho';
 const params = new URLSearchParams(location.search);
 const creatorId = params.get('creator') || DEFAULT_CREATOR_ID;
 const BACKEND_WS_URL = window.CREATOR_BACKEND_WS_URL || '';
+// Real = the calm discourse voice; Reel = the fiery reel voice (its own backend route).
+let mode = 'real';
+let switching = false;
+const modeUrl = () => (mode === 'reel' ? BACKEND_WS_URL.replace(/\/osho$/, '/osho-reel') : BACKEND_WS_URL);
+
+// Reel mode: the music swell that rises as he lands his last line.
+const music = new Audio('/osho/assets/reel-music.mp3?v=1');
+music.preload = 'auto';
+let musicTimer = null, musicFade = null, musicStop = null;
+const fadeMusic = (to, ms, then) => {
+  clearInterval(musicFade);
+  const from = music.volume, steps = Math.max(1, Math.round(ms / 40)); let i = 0;
+  musicFade = setInterval(() => { i += 1; music.volume = Math.min(1, Math.max(0, from + (to - from) * (i / steps))); if (i >= steps) { clearInterval(musicFade); then && then(); } }, 40);
+};
+const stopMusic = (ms = 300) => {
+  clearTimeout(musicTimer); clearTimeout(musicStop); musicTimer = musicStop = null;
+  if (!music.paused) fadeMusic(0, ms, () => music.pause());
+};
+const playMusicSwell = () => {
+  clearTimeout(musicStop);
+  try { music.currentTime = 0; } catch { /* not loaded yet */ }
+  music.volume = 0;
+  music.play().then(() => fadeMusic(0.55, 900)).catch(() => {});
+  musicStop = setTimeout(() => stopMusic(1400), 5600);
+};
+// Start the swell ~1.3 s before his reply finishes playing, so it peaks as the last word lands.
+const scheduleMusicSwell = () => {
+  if (mode !== 'reel') return;
+  clearTimeout(musicTimer);
+  const ctx = outputContext; const left = ctx ? Math.max(0, playhead - ctx.currentTime) : 0;
+  musicTimer = setTimeout(playMusicSwell, Math.max(0, left - 1.3) * 1000);
+};
 
 const timer = document.querySelector('#timer');
 const status = document.querySelector('#connection-status');
@@ -149,7 +181,7 @@ const startStreamingMic = async socket => {
     if (rms >= threshold) {
       lastSpeechTs = now;
       if (!loudSince) loudSince = now;
-      if (!isSpeaking && now - loudSince >= 120 && now > quietUntil) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); }
+      if (!isSpeaking && now - loudSince >= 120 && now > quietUntil) { isSpeaking = true; stopMusic(250); socket.send(JSON.stringify({ type: 'speech_start' })); }
     } else {
       if (now - lastSpeechTs > 80) loudSince = 0;
       if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
@@ -174,7 +206,7 @@ const startStreamingMic = async socket => {
 const connect = () => {
   if (!BACKEND_WS_URL) { setStatus('Backend URL not configured', 'error'); return; }
   setStatus('Connecting…');
-  ws = new WebSocket(BACKEND_WS_URL);
+  ws = new WebSocket(modeUrl());
   ws.binaryType = 'arraybuffer';
   ws.onopen = async () => {
     ttsActive = false;
@@ -185,25 +217,27 @@ const connect = () => {
     if (event.data instanceof ArrayBuffer) { ttsActive = true; processBinaryChunk(event.data); return; }
     try {
       const message = JSON.parse(event.data);
-      if (message.type === 'tts_start') { ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; }
+      if (message.type === 'tts_start') { stopMusic(200); ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; }
       if (message.type === 'capture_pause') { resumeCaptureAfterPlayback = false; backendCapturePaused = true; syncCapture(); }
       if (message.type === 'capture_resume') { resumeCaptureAfterPlayback = true; resumeAfterPlayback(); }
       if (message.type === 'tts_end') {
+        scheduleMusicSwell();
         const pending = [...sourceEndPromises];
         const finish = () => { ttsActive = false; if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
         if (pending.length) Promise.all(pending).then(finish); else finish();
       }
-      if (message.type === 'tts_stop') { stopPlaybackImmediately(); ttsActive = false; }
+      if (message.type === 'tts_stop') { stopMusic(150); stopPlaybackImmediately(); ttsActive = false; }
     } catch { /* Ignore unknown control messages. */ }
   };
   ws.onerror = () => setStatus('Connection failed', 'error');
-  ws.onclose = () => { if (remaining) setStatus('Disconnected', 'error'); };
+  ws.onclose = () => { if (remaining && !switching) setStatus('Disconnected', 'error'); };
 };
 
 const endCall = () => {
   clearInterval(timerHandle);
   mic?.stop(); mic = null;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
+  stopMusic(0);
   stopPlaybackImmediately();
   location.href = '/osho/';
 };
@@ -214,5 +248,21 @@ timerHandle = setInterval(() => { remaining = Math.max(0, remaining - 1); drawTi
 document.querySelector('.call-controls')?.addEventListener('pointerdown', () => { quietUntil = performance.now() + 800; }, true);
 muteButton.addEventListener('click', () => { manuallyMuted = !manuallyMuted; syncCapture(); muteButton.setAttribute('aria-pressed', String(manuallyMuted)); muteButton.setAttribute('aria-label', manuallyMuted ? 'Unmute microphone' : 'Mute microphone'); });
 leaveButton.addEventListener('click', endCall);
+const modeButtons = [...document.querySelectorAll('.mode-toggle button')];
+const setMode = next => {
+  if (next === mode) return;
+  mode = next;
+  modeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  // unlock audio playback on this tap (phones only allow it from a gesture)
+  if (mode === 'reel') { music.muted = true; music.play().then(() => { music.pause(); music.muted = false; }).catch(() => { music.muted = false; }); }
+  stopMusic(0);
+  switching = true;
+  mic?.stop(); mic = null;
+  if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
+  stopPlaybackImmediately();
+  backendCapturePaused = false; resumeCaptureAfterPlayback = false; ttsActive = false;
+  setTimeout(() => { switching = false; connect(); }, 150);
+};
+modeButtons.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
 backButton.addEventListener('click', endCall);
 connect();

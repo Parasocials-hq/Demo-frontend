@@ -40,7 +40,7 @@ body.speaking .bars i:nth-child(2){animation-delay:-.3s}body.speaking .bars i:nt
 #mute-button .mute-slash{opacity:0;transition:opacity .15s ease}#mute-button.is-muted .mute-slash{opacity:1}
 .hang-up{background:#e5484d;color:#fff;box-shadow:0 10px 26px -8px #e5484daa}
 .hang-up svg{width:30px;height:30px;fill:currentColor}
-.ctl-label{display:block;margin-top:9px;font-size:.8rem;color:#F5F2E8b3}
+.mode-toggle{display:flex;justify-content:center;gap:8px;margin:0 auto 18px;padding:4px;width:max-content;border-radius:999px;background:#F5F2E814;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}.mode-toggle button{appearance:none;border:0;border-radius:999px;min-width:92px;min-height:44px;padding:0 20px;font:600 .95rem/1 inherit;letter-spacing:.02em;color:#F5F2E8b3;background:transparent;cursor:pointer;transition:background .2s,color .2s}.mode-toggle button[aria-pressed=true]{background:#F5F2E8;color:#171D14}.mode-toggle button[data-mode=reel][aria-pressed=true]{background:#c9ed42;color:#171D14;box-shadow:0 0 18px #c9ed4266}.ctl-label{display:block;margin-top:9px;font-size:.8rem;color:#F5F2E8b3}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   </style>
 </head>
@@ -58,6 +58,7 @@ body.speaking .bars i:nth-child(2){animation-delay:-.3s}body.speaking .bars i:nt
       <div class="connected"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="connection-status" data-state="connecting">Connecting…</span></div>
       <p class="tagline">Stop being so serious.</p>
     </section>
+    <div class="mode-toggle" role="group" aria-label="How Osho speaks"><button type="button" data-mode="real" aria-pressed="true">Real</button><button type="button" data-mode="reel" aria-pressed="false">Reel</button></div>
     <footer class="call-controls">
       <div><button id="mute-button" class="round-control" type="button" aria-label="Mute microphone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17v4M8.5 21h7"/><path class="mute-slash" d="M4 4l16 16"/></svg></button><span class="ctl-label">Mute</span></div>
       <div><button class="hang-up" type="button" aria-label="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 010-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 00-2.67-1.85.996.996 0 01-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button><span class="ctl-label">End call</span></div>
@@ -65,6 +66,6 @@ body.speaking .bars i:nth-child(2){animation-delay:-.3s}body.speaking .bars i:nt
   </main>
   <script src="/api/config.js"></script>
   <script src="/osho/config.js?v=20261201b"></script>
-  <script src="/osho/call.js?v=20261130c"></script>
+  <script src="/osho/call.js?v=20261202m"></script>
 </body>
 </html>
