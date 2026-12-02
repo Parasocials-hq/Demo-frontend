@@ -8,82 +8,58 @@ let mode = 'real';
 let switching = false;
 const modeUrl = () => (mode === 'reel' ? BACKEND_WS_URL.replace(/\/osho$/, '/osho-reel') : BACKEND_WS_URL);
 
-// Reel mode: music under every reply. It comes in after his first two or three
-// words, sits under his voice, swells as he lands the last line, then rings out.
-// Plays through the same Web Audio output as his voice (an <audio> element put
-// phones into media mode and turned the microphone down).
-const MUSIC_DELAY = 1.0;     // seconds after his reply starts (about two or three words)
-const MUSIC_UNDER = 0.28;    // level under his voice
-const MUSIC_PEAK = 0.6;      // level of the swell after his last word
-const MUSIC_TAIL = 2.2;      // seconds it rings out after he finishes
-let musicBytes = null, musicBuf = null, musicBufCtx = null, musicSrc = null, musicGain = null, musicCtx = null;
-let musicArmed = false;      // the next audio chunk starts a new reply
-let pendingFinish = false;   // the reply ended before its music had started
-let musicStartAt = 0;
-fetch('/osho/assets/reel-music.mp3?v=3').then(r => r.arrayBuffer()).then(b => { musicBytes = b; }).catch(() => {});
-const musicBuffer = async ctx => {
-  if (musicBuf && musicBufCtx === ctx) return musicBuf;
-  if (!musicBytes) return null;
-  musicBuf = await ctx.decodeAudioData(musicBytes.slice(0)); musicBufCtx = ctx;
-  return musicBuf;
-};
+// Reel mode: the music plays the whole time, looping, on its own audio context
+// (so interrupting him, which resets his playback, never touches it). Its level
+// follows the conversation: normal while nobody talks, lower under his voice,
+// lowest the moment the caller starts speaking.
+const MUSIC_LEVEL = { idle: 0.4, talk: 0.28, user: 0.07 };
+let musicCtx = null, musicGain = null, musicSrc = null, musicBytes = null, musicLevelNow = 'idle';
+let callerTalking = false;
+let musicStarting = false;
+fetch('/osho/assets/reel-music.mp3?v=3').then(r => r.arrayBuffer()).then(b => { musicBytes = b; if (mode === 'reel') startMusic(); }).catch(() => {});
 const musicPlaying = () => !!musicSrc;
+const musicLevel = which => {
+  musicLevelNow = which;
+  if (!musicGain || !musicCtx) return;
+  const t = musicCtx.currentTime, g = musicGain.gain;
+  g.cancelScheduledValues(t);
+  g.setValueAtTime(g.value, t);
+  g.linearRampToValueAtTime(MUSIC_LEVEL[which], t + (which === 'user' ? 0.15 : 0.6));   // duck fast, come back gently
+};
+const startMusic = async () => {
+  if (mode !== 'reel' || musicSrc || musicStarting || !musicBytes) return;
+  musicStarting = true;
+  try {
+  if (!musicCtx || musicCtx.state === 'closed') {
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    musicCtx = new Ctor();
+  }
+  if (musicCtx.state === 'suspended') { try { await musicCtx.resume(); } catch { /* needs a tap */ } }
+  const buf = await musicCtx.decodeAudioData(musicBytes.slice(0));
+  if (mode !== 'reel' || musicSrc) return;
+  musicGain = musicCtx.createGain();
+  musicGain.gain.value = 0;
+  musicGain.connect(musicCtx.destination);
+  const src = musicCtx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(musicGain);
+  src.start();
+  musicSrc = src;
+  musicLevel(callerTalking ? 'user' : ttsActive ? 'talk' : 'idle');
+  window.__musicState = () => ({ ctx: musicCtx.state, level: musicLevelNow, gain: +musicGain.gain.value.toFixed(2), playing: !!musicSrc });
+  } finally { musicStarting = false; }
+};
 const stopMusic = (ms = 300) => {
-  if (!musicSrc || !musicCtx || musicCtx.state === 'closed') { musicSrc = null; return; }
-  const t = musicCtx.currentTime;
+  if (!musicSrc || !musicCtx) { musicSrc = null; return; }
+  const t = musicCtx.currentTime, src = musicSrc;
   try {
     musicGain.gain.cancelScheduledValues(t);
     musicGain.gain.setValueAtTime(musicGain.gain.value, t);
     musicGain.gain.linearRampToValueAtTime(0, t + ms / 1000);
-    musicSrc.stop(t + ms / 1000 + 0.02);
+    src.stop(t + ms / 1000 + 0.02);
   } catch { /* already stopped */ }
   musicSrc = null;
 };
-// Called with the time his reply's first audio is scheduled to play.
-const startReplyMusic = async replyStart => {
-  if (mode !== 'reel') return;
-  const ctx = outputContext;
-  if (!ctx || ctx.state === 'closed') return;
-  const buf = await musicBuffer(ctx);
-  if (!buf || ctx !== outputContext) return;
-  stopMusic(0);
-  const start = Math.max(ctx.currentTime + 0.05, replyStart + MUSIC_DELAY);
-  musicGain = ctx.createGain();
-  musicGain.gain.value = 0;   // a gain is 1 until its first automation event; start silent
-  musicGain.gain.setValueAtTime(0, ctx.currentTime);
-  musicGain.gain.setValueAtTime(0, start);
-  musicGain.gain.linearRampToValueAtTime(MUSIC_UNDER, start + 0.6);
-  musicStartAt = start;
-  musicGain.connect(ctx.destination);
-  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(musicGain);
-  src.onended = () => { if (musicSrc === src) musicSrc = null; };
-  src.start(start); src.stop(start + 60);   // safety cap
-  musicSrc = src; musicCtx = ctx;
-  window.__reelMusicPlays = (window.__reelMusicPlays || 0) + 1;
-  window.__musicState = () => ({ now: +ctx.currentTime.toFixed(2), start: +start.toFixed(2), gain: +musicGain.gain.value.toFixed(2), playing: musicSrc === src });
-  if (pendingFinish) { pendingFinish = false; finishReplyMusic(); }
-};
-// His reply has been fully received: swell as the last word lands, then ring out.
-const finishReplyMusic = () => {
-  if (mode !== 'reel') return;
-  if (!musicSrc || !musicCtx || musicCtx.state === 'closed') { pendingFinish = true; return; }
-  const ctx = musicCtx, g = musicGain.gain, now = ctx.currentTime;
-  const end = Math.max(now + 0.1, playhead);
-  const begun = now >= musicStartAt;
-  g.cancelScheduledValues(now);
-  g.setValueAtTime(begun ? g.value : 0, now);
-  if (!begun) {               // music has not come in yet: keep its fade-in, then sit under the voice
-    g.setValueAtTime(0, musicStartAt);
-    g.linearRampToValueAtTime(MUSIC_UNDER, Math.min(musicStartAt + 0.6, Math.max(musicStartAt + 0.05, end - 0.6)));
-  }
-  g.linearRampToValueAtTime(MUSIC_UNDER, Math.max(now + 0.05, musicStartAt + 0.05, end - 0.6));
-  g.linearRampToValueAtTime(MUSIC_PEAK, end + 0.3);
-  g.setValueAtTime(MUSIC_PEAK, end + 0.8);
-  g.linearRampToValueAtTime(0, end + MUSIC_TAIL);
-  try { musicSrc.stop(end + MUSIC_TAIL + 0.05); } catch { /* already stopped */ }
-  // The mic would hear the ring-out through the speaker; ignore it until it ends. A tap stops it early.
-  quietUntil = Math.max(quietUntil, performance.now() + (end + MUSIC_TAIL - now) * 1000 + 300);
-};
+// Phones only allow audio after a tap: resume the music context on the first one.
+document.addEventListener('pointerdown', () => { if (musicCtx && musicCtx.state === 'suspended') musicCtx.resume(); if (mode === 'reel') startMusic(); });
 
 const timer = document.querySelector('#timer');
 const status = document.querySelector('#connection-status');
@@ -232,10 +208,10 @@ const startStreamingMic = async socket => {
     if (rms >= threshold) {
       lastSpeechTs = now;
       if (!loudSince) loudSince = now;
-      if (!isSpeaking && now - loudSince >= 120 && now > quietUntil) { isSpeaking = true; stopMusic(250); socket.send(JSON.stringify({ type: 'speech_start' })); }
+      if (!isSpeaking && now - loudSince >= 120 && now > quietUntil) { isSpeaking = true; callerTalking = true; musicLevel('user'); socket.send(JSON.stringify({ type: 'speech_start' })); }
     } else {
       if (now - lastSpeechTs > 80) loudSince = 0;
-      if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
+      if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; callerTalking = false; musicLevel(ttsActive ? 'talk' : 'idle'); socket.send(JSON.stringify({ type: 'speech_end' })); }
     }
     const merged = new Float32Array(sampleBuffer.length + downsampled.length);
     merged.set(sampleBuffer); merged.set(downsampled, sampleBuffer.length); sampleBuffer = merged;
@@ -265,19 +241,18 @@ const connect = () => {
     catch { setStatus('Microphone unavailable', 'error'); }
   };
   ws.onmessage = event => {
-    if (event.data instanceof ArrayBuffer) { if (!ttsActive) musicArmed = true; ttsActive = true; if (!document.body.classList.contains('speaking')) setStatus('Talking', 'connected'); processBinaryChunk(event.data); if (musicArmed) { musicArmed = false; startReplyMusic(lastBufferStart); } return; }
+    if (event.data instanceof ArrayBuffer) { if (!ttsActive && !callerTalking) musicLevel('talk'); ttsActive = true; if (!document.body.classList.contains('speaking')) setStatus('Talking', 'connected'); processBinaryChunk(event.data); return; }
     try {
       const message = JSON.parse(event.data);
-      if (message.type === 'tts_start') { stopMusic(200); musicArmed = true; pendingFinish = false; ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; setStatus('Talking', 'connected'); }
+      if (message.type === 'tts_start') { if (!callerTalking) musicLevel('talk'); ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; setStatus('Talking', 'connected'); }
       if (message.type === 'capture_pause') { resumeCaptureAfterPlayback = false; backendCapturePaused = true; syncCapture(); }
       if (message.type === 'capture_resume') { resumeCaptureAfterPlayback = true; resumeAfterPlayback(); }
       if (message.type === 'tts_end') {
-        finishReplyMusic();
         const pending = [...sourceEndPromises];
-        const finish = () => { ttsActive = false; setStatus('Listening', 'connected'); if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
+        const finish = () => { ttsActive = false; if (!callerTalking) musicLevel('idle'); setStatus('Listening', 'connected'); if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
         if (pending.length) Promise.all(pending).then(finish); else finish();
       }
-      if (message.type === 'tts_stop') { stopMusic(150); stopPlaybackImmediately(); ttsActive = false; setStatus('Listening', 'connected'); }
+      if (message.type === 'tts_stop') { musicLevel(callerTalking ? 'user' : 'idle'); stopPlaybackImmediately(); ttsActive = false; setStatus('Listening', 'connected'); }
     } catch { /* Ignore unknown control messages. */ }
   };
   ws.onerror = () => setStatus('Connection failed', 'error');
@@ -304,8 +279,7 @@ const setMode = next => {
   if (next === mode) return;
   mode = next;
   modeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
-  // unlock audio playback on this tap (phones only allow it from a gesture)
-  stopMusic(0);
+  if (mode === 'reel') startMusic(); else stopMusic(400);   // this tap also lets phones play it
   switching = true;
   mic?.stop(); mic = null;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
@@ -314,6 +288,5 @@ const setMode = next => {
   setTimeout(() => { switching = false; connect(); }, 150);
 };
 modeButtons.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
-document.querySelector('.video-call')?.addEventListener('click', e => { if (musicPlaying() && !e.target.closest('button')) { stopMusic(200); quietUntil = 0; } });
 backButton.addEventListener('click', endCall);
 connect();
