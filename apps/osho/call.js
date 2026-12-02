@@ -11,6 +11,7 @@ const modeUrl = () => (mode === 'reel' ? BACKEND_WS_URL.replace(/\/osho$/, '/osh
 // Reel mode: the music swell that rises as he lands his last line.
 const music = new Audio('/osho/assets/reel-music.mp3?v=1');
 music.preload = 'auto';
+window.__reelMusic = music; music.addEventListener('play', () => { window.__reelMusicPlays = (window.__reelMusicPlays || 0) + 1; });
 let musicTimer = null, musicFade = null, musicStop = null;
 const fadeMusic = (to, ms, then) => {
   clearInterval(musicFade);
@@ -21,13 +22,20 @@ const stopMusic = (ms = 300) => {
   clearTimeout(musicTimer); clearTimeout(musicStop); musicTimer = musicStop = null;
   if (!music.paused) fadeMusic(0, ms, () => music.pause());
 };
+const MUSIC_MS = 5200;
 const playMusicSwell = () => {
   clearTimeout(musicStop);
   try { music.currentTime = 0; } catch { /* not loaded yet */ }
   music.volume = 0;
-  music.play().then(() => fadeMusic(0.55, 900)).catch(() => {});
-  musicStop = setTimeout(() => stopMusic(1400), 5600);
+  // The mic would hear the music through the speaker and take it for the caller
+  // starting to talk; ignore it for the length of the swell. A tap stops it early.
+  quietUntil = Math.max(quietUntil, performance.now() + MUSIC_MS + 400);
+  music.play().then(() => fadeMusic(0.6, 800)).catch(err => console.warn('reel music blocked:', err && err.name));
+  musicStop = setTimeout(() => stopMusic(1200), MUSIC_MS - 1200);
 };
+// Phones only allow audio after a tap: unlock the music element on the first one.
+const unlockMusic = () => { music.muted = true; music.play().then(() => { music.pause(); music.currentTime = 0; music.muted = false; }).catch(() => { music.muted = false; }); };
+document.addEventListener('pointerdown', unlockMusic, { once: true });
 // Start the swell ~1.3 s before his reply finishes playing, so it peaks as the last word lands.
 const scheduleMusicSwell = () => {
   if (mode !== 'reel') return;
@@ -264,5 +272,6 @@ const setMode = next => {
   setTimeout(() => { switching = false; connect(); }, 150);
 };
 modeButtons.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+document.querySelector('.video-call')?.addEventListener('click', e => { if (!music.paused && !e.target.closest('button')) { stopMusic(200); quietUntil = 0; } });
 backButton.addEventListener('click', endCall);
 connect();
