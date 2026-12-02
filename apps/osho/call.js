@@ -19,6 +19,7 @@ const MUSIC_TAIL = 2.2;      // seconds it rings out after he finishes
 let musicBytes = null, musicBuf = null, musicBufCtx = null, musicSrc = null, musicGain = null, musicCtx = null;
 let musicArmed = false;      // the next audio chunk starts a new reply
 let pendingFinish = false;   // the reply ended before its music had started
+let musicStartAt = 0;
 fetch('/osho/assets/reel-music.mp3?v=2').then(r => r.arrayBuffer()).then(b => { musicBytes = b; }).catch(() => {});
 const musicBuffer = async ctx => {
   if (musicBuf && musicBufCtx === ctx) return musicBuf;
@@ -48,8 +49,11 @@ const startReplyMusic = async replyStart => {
   stopMusic(0);
   const start = Math.max(ctx.currentTime + 0.05, replyStart + MUSIC_DELAY);
   musicGain = ctx.createGain();
+  musicGain.gain.value = 0;   // a gain is 1 until its first automation event; start silent
+  musicGain.gain.setValueAtTime(0, ctx.currentTime);
   musicGain.gain.setValueAtTime(0, start);
   musicGain.gain.linearRampToValueAtTime(MUSIC_UNDER, start + 0.6);
+  musicStartAt = start;
   musicGain.connect(ctx.destination);
   const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(musicGain);
   src.onended = () => { if (musicSrc === src) musicSrc = null; };
@@ -65,9 +69,14 @@ const finishReplyMusic = () => {
   if (!musicSrc || !musicCtx || musicCtx.state === 'closed') { pendingFinish = true; return; }
   const ctx = musicCtx, g = musicGain.gain, now = ctx.currentTime;
   const end = Math.max(now + 0.1, playhead);
+  const begun = now >= musicStartAt;
   g.cancelScheduledValues(now);
-  g.setValueAtTime(g.value, now);
-  g.linearRampToValueAtTime(MUSIC_UNDER, Math.max(now + 0.05, end - 0.6));
+  g.setValueAtTime(begun ? g.value : 0, now);
+  if (!begun) {               // music has not come in yet: keep its fade-in, then sit under the voice
+    g.setValueAtTime(0, musicStartAt);
+    g.linearRampToValueAtTime(MUSIC_UNDER, Math.min(musicStartAt + 0.6, Math.max(musicStartAt + 0.05, end - 0.6)));
+  }
+  g.linearRampToValueAtTime(MUSIC_UNDER, Math.max(now + 0.05, musicStartAt + 0.05, end - 0.6));
   g.linearRampToValueAtTime(MUSIC_PEAK, end + 0.3);
   g.setValueAtTime(MUSIC_PEAK, end + 0.8);
   g.linearRampToValueAtTime(0, end + MUSIC_TAIL);
