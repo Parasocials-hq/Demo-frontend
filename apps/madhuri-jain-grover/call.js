@@ -182,18 +182,18 @@ const connect = () => {
     catch { setStatus('Microphone unavailable', 'error'); }
   };
   ws.onmessage = event => {
-    if (event.data instanceof ArrayBuffer) { ttsActive = true; processBinaryChunk(event.data); return; }
+    if (event.data instanceof ArrayBuffer) { ttsActive = true; if (!document.body.classList.contains('speaking')) setStatus('Talking', 'connected'); processBinaryChunk(event.data); return; }
     try {
       const message = JSON.parse(event.data);
-      if (message.type === 'tts_start') { ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; }
+      if (message.type === 'tts_start') { ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; setStatus('Talking', 'connected'); }
       if (message.type === 'capture_pause') { resumeCaptureAfterPlayback = false; backendCapturePaused = true; syncCapture(); }
       if (message.type === 'capture_resume') { resumeCaptureAfterPlayback = true; resumeAfterPlayback(); }
       if (message.type === 'tts_end') {
         const pending = [...sourceEndPromises];
-        const finish = () => { ttsActive = false; if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
+        const finish = () => { ttsActive = false; setStatus('Listening', 'connected'); if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
         if (pending.length) Promise.all(pending).then(finish); else finish();
       }
-      if (message.type === 'tts_stop') { stopPlaybackImmediately(); ttsActive = false; }
+      if (message.type === 'tts_stop') { stopPlaybackImmediately(); ttsActive = false; setStatus('Listening', 'connected'); }
     } catch { /* Ignore unknown control messages. */ }
   };
   ws.onerror = () => setStatus('Connection failed', 'error');
