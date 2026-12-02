@@ -8,40 +8,53 @@ let mode = 'real';
 let switching = false;
 const modeUrl = () => (mode === 'reel' ? BACKEND_WS_URL.replace(/\/osho$/, '/osho-reel') : BACKEND_WS_URL);
 
-// Reel mode: the music swell that rises as he lands his last line.
-const music = new Audio('/osho/assets/reel-music.mp3?v=1');
-music.preload = 'auto';
-window.__reelMusic = music; music.addEventListener('play', () => { window.__reelMusicPlays = (window.__reelMusicPlays || 0) + 1; });
-let musicTimer = null, musicFade = null, musicStop = null;
-const fadeMusic = (to, ms, then) => {
-  clearInterval(musicFade);
-  const from = music.volume, steps = Math.max(1, Math.round(ms / 40)); let i = 0;
-  musicFade = setInterval(() => { i += 1; music.volume = Math.min(1, Math.max(0, from + (to - from) * (i / steps))); if (i >= steps) { clearInterval(musicFade); then && then(); } }, 40);
+// Reel mode: the music swell that rises as he lands his last line. It plays
+// through the same Web Audio output as his voice (an <audio> element switched
+// phones into media mode and turned the microphone down).
+const MUSIC_S = 5.2;
+let musicBytes = null, musicBuf = null, musicBufCtx = null, musicSrc = null, musicGain = null, musicCtx = null;
+fetch('/osho/assets/reel-music.mp3?v=1').then(r => r.arrayBuffer()).then(b => { musicBytes = b; }).catch(() => {});
+const musicBuffer = async ctx => {
+  if (musicBuf && musicBufCtx === ctx) return musicBuf;
+  if (!musicBytes) return null;
+  musicBuf = await ctx.decodeAudioData(musicBytes.slice(0)); musicBufCtx = ctx;
+  return musicBuf;
 };
+const musicPlaying = () => !!musicSrc;
 const stopMusic = (ms = 300) => {
-  clearTimeout(musicTimer); clearTimeout(musicStop); musicTimer = musicStop = null;
-  if (!music.paused) fadeMusic(0, ms, () => music.pause());
+  if (!musicSrc || !musicCtx || musicCtx.state === 'closed') { musicSrc = null; return; }
+  const t = musicCtx.currentTime;
+  try {
+    musicGain.gain.cancelScheduledValues(t);
+    musicGain.gain.setValueAtTime(musicGain.gain.value, t);
+    musicGain.gain.linearRampToValueAtTime(0, t + ms / 1000);
+    musicSrc.stop(t + ms / 1000 + 0.02);
+  } catch { /* already stopped */ }
+  musicSrc = null;
 };
-const MUSIC_MS = 5200;
-const playMusicSwell = () => {
-  clearTimeout(musicStop);
-  try { music.currentTime = 0; } catch { /* not loaded yet */ }
-  music.volume = 0;
-  // The mic would hear the music through the speaker and take it for the caller
-  // starting to talk; ignore it for the length of the swell. A tap stops it early.
-  quietUntil = Math.max(quietUntil, performance.now() + MUSIC_MS + 400);
-  music.play().then(() => fadeMusic(0.6, 800)).catch(err => console.warn('reel music blocked:', err && err.name));
-  musicStop = setTimeout(() => stopMusic(1200), MUSIC_MS - 1200);
-};
-// Phones only allow audio after a tap: unlock the music element on the first one.
-const unlockMusic = () => { music.muted = true; music.play().then(() => { music.pause(); music.currentTime = 0; music.muted = false; }).catch(() => { music.muted = false; }); };
-document.addEventListener('pointerdown', unlockMusic, { once: true });
-// Start the swell ~1.3 s before his reply finishes playing, so it peaks as the last word lands.
-const scheduleMusicSwell = () => {
+// Start ~1.3 s before his reply finishes, so it peaks as the last word lands.
+const scheduleMusicSwell = async () => {
   if (mode !== 'reel') return;
-  clearTimeout(musicTimer);
-  const ctx = outputContext; const left = ctx ? Math.max(0, playhead - ctx.currentTime) : 0;
-  musicTimer = setTimeout(playMusicSwell, Math.max(0, left - 1.3) * 1000);
+  const ctx = outputContext;
+  if (!ctx || ctx.state === 'closed') return;
+  const buf = await musicBuffer(ctx);
+  if (!buf || ctx !== outputContext) return;
+  stopMusic(0);
+  const start = Math.max(ctx.currentTime + 0.05, playhead - 1.3);
+  const end = start + Math.min(MUSIC_S, buf.duration);
+  musicGain = ctx.createGain();
+  musicGain.gain.setValueAtTime(0, start);
+  musicGain.gain.linearRampToValueAtTime(0.6, start + 0.8);
+  musicGain.gain.setValueAtTime(0.6, end - 1.2);
+  musicGain.gain.linearRampToValueAtTime(0, end);
+  musicGain.connect(ctx.destination);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(musicGain);
+  src.onended = () => { if (musicSrc === src) musicSrc = null; };
+  src.start(start); src.stop(end + 0.05);
+  musicSrc = src; musicCtx = ctx;
+  window.__reelMusicPlays = (window.__reelMusicPlays || 0) + 1;
+  // The mic would hear the swell through the speaker; ignore it until it ends. A tap stops it early.
+  quietUntil = Math.max(quietUntil, performance.now() + (end - ctx.currentTime) * 1000 + 400);
 };
 
 const timer = document.querySelector('#timer');
@@ -262,7 +275,6 @@ const setMode = next => {
   mode = next;
   modeButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
   // unlock audio playback on this tap (phones only allow it from a gesture)
-  if (mode === 'reel') { music.muted = true; music.play().then(() => { music.pause(); music.muted = false; }).catch(() => { music.muted = false; }); }
   stopMusic(0);
   switching = true;
   mic?.stop(); mic = null;
@@ -272,6 +284,6 @@ const setMode = next => {
   setTimeout(() => { switching = false; connect(); }, 150);
 };
 modeButtons.forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
-document.querySelector('.video-call')?.addEventListener('click', e => { if (!music.paused && !e.target.closest('button')) { stopMusic(200); quietUntil = 0; } });
+document.querySelector('.video-call')?.addEventListener('click', e => { if (musicPlaying() && !e.target.closest('button')) { stopMusic(200); quietUntil = 0; } });
 backButton.addEventListener('click', endCall);
 connect();
