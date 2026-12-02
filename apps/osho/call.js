@@ -20,7 +20,7 @@ let musicBytes = null, musicBuf = null, musicBufCtx = null, musicSrc = null, mus
 let musicArmed = false;      // the next audio chunk starts a new reply
 let pendingFinish = false;   // the reply ended before its music had started
 let musicStartAt = 0;
-fetch('/osho/assets/reel-music.mp3?v=2').then(r => r.arrayBuffer()).then(b => { musicBytes = b; }).catch(() => {});
+fetch('/osho/assets/reel-music.mp3?v=3').then(r => r.arrayBuffer()).then(b => { musicBytes = b; }).catch(() => {});
 const musicBuffer = async ctx => {
   if (musicBuf && musicBufCtx === ctx) return musicBuf;
   if (!musicBytes) return null;
