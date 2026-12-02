@@ -8,11 +8,17 @@ let mode = 'real';
 let switching = false;
 const modeUrl = () => (mode === 'reel' ? BACKEND_WS_URL.replace(/\/osho$/, '/osho-reel') : BACKEND_WS_URL);
 
-// Reel mode: the music swell that rises as he lands his last line. It plays
-// through the same Web Audio output as his voice (an <audio> element switched
+// Reel mode: music under every reply. It comes in after his first two or three
+// words, sits under his voice, swells as he lands the last line, then rings out.
+// Plays through the same Web Audio output as his voice (an <audio> element put
 // phones into media mode and turned the microphone down).
-const MUSIC_S = 5.2;
+const MUSIC_DELAY = 1.0;     // seconds after his reply starts (about two or three words)
+const MUSIC_UNDER = 0.28;    // level under his voice
+const MUSIC_PEAK = 0.6;      // level of the swell after his last word
+const MUSIC_TAIL = 2.2;      // seconds it rings out after he finishes
 let musicBytes = null, musicBuf = null, musicBufCtx = null, musicSrc = null, musicGain = null, musicCtx = null;
+let musicArmed = false;      // the next audio chunk starts a new reply
+let pendingFinish = false;   // the reply ended before its music had started
 fetch('/osho/assets/reel-music.mp3?v=2').then(r => r.arrayBuffer()).then(b => { musicBytes = b; }).catch(() => {});
 const musicBuffer = async ctx => {
   if (musicBuf && musicBufCtx === ctx) return musicBuf;
@@ -32,31 +38,42 @@ const stopMusic = (ms = 300) => {
   } catch { /* already stopped */ }
   musicSrc = null;
 };
-// Start ~1.3 s before his reply finishes, so it peaks as the last word lands.
-const scheduleMusicSwell = async () => {
+// Called with the time his reply's first audio is scheduled to play.
+const startReplyMusic = async replyStart => {
   if (mode !== 'reel') return;
   const ctx = outputContext;
   if (!ctx || ctx.state === 'closed') return;
   const buf = await musicBuffer(ctx);
   if (!buf || ctx !== outputContext) return;
   stopMusic(0);
-  const start = Math.max(ctx.currentTime + 0.05, playhead - 1.3);
-  const end = start + Math.min(MUSIC_S, buf.duration);
+  const start = Math.max(ctx.currentTime + 0.05, replyStart + MUSIC_DELAY);
   musicGain = ctx.createGain();
   musicGain.gain.setValueAtTime(0, start);
-  musicGain.gain.linearRampToValueAtTime(0.6, start + 0.8);
-  musicGain.gain.setValueAtTime(0.6, end - 1.2);
-  musicGain.gain.linearRampToValueAtTime(0, end);
+  musicGain.gain.linearRampToValueAtTime(MUSIC_UNDER, start + 0.6);
   musicGain.connect(ctx.destination);
-  const an = ctx.createAnalyser(); an.fftSize = 2048; musicGain.connect(an);
-  window.__musicDbg = () => { const a = new Float32Array(2048); an.getFloatTimeDomainData(a); let e = 0; for (const v of a) e += v * v; return { ctx: ctx.state, now: +ctx.currentTime.toFixed(2), start: +start.toFixed(2), end: +end.toFixed(2), gain: +musicGain.gain.value.toFixed(2), rmsDb: +(10 * Math.log10(e / a.length + 1e-12)).toFixed(1), playing: !!musicSrc, bufSec: +buf.duration.toFixed(1) }; };
-  const src = ctx.createBufferSource(); src.buffer = buf; src.connect(musicGain);
+  const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true; src.connect(musicGain);
   src.onended = () => { if (musicSrc === src) musicSrc = null; };
-  src.start(start); src.stop(end + 0.05);
+  src.start(start); src.stop(start + 60);   // safety cap
   musicSrc = src; musicCtx = ctx;
   window.__reelMusicPlays = (window.__reelMusicPlays || 0) + 1;
-  // The mic would hear the swell through the speaker; ignore it until it ends. A tap stops it early.
-  quietUntil = Math.max(quietUntil, performance.now() + (end - ctx.currentTime) * 1000 + 400);
+  window.__musicState = () => ({ now: +ctx.currentTime.toFixed(2), start: +start.toFixed(2), gain: +musicGain.gain.value.toFixed(2), playing: musicSrc === src });
+  if (pendingFinish) { pendingFinish = false; finishReplyMusic(); }
+};
+// His reply has been fully received: swell as the last word lands, then ring out.
+const finishReplyMusic = () => {
+  if (mode !== 'reel') return;
+  if (!musicSrc || !musicCtx || musicCtx.state === 'closed') { pendingFinish = true; return; }
+  const ctx = musicCtx, g = musicGain.gain, now = ctx.currentTime;
+  const end = Math.max(now + 0.1, playhead);
+  g.cancelScheduledValues(now);
+  g.setValueAtTime(g.value, now);
+  g.linearRampToValueAtTime(MUSIC_UNDER, Math.max(now + 0.05, end - 0.6));
+  g.linearRampToValueAtTime(MUSIC_PEAK, end + 0.3);
+  g.setValueAtTime(MUSIC_PEAK, end + 0.8);
+  g.linearRampToValueAtTime(0, end + MUSIC_TAIL);
+  try { musicSrc.stop(end + MUSIC_TAIL + 0.05); } catch { /* already stopped */ }
+  // The mic would hear the ring-out through the speaker; ignore it until it ends. A tap stops it early.
+  quietUntil = Math.max(quietUntil, performance.now() + (end + MUSIC_TAIL - now) * 1000 + 300);
 };
 
 const timer = document.querySelector('#timer');
@@ -80,6 +97,7 @@ let backendCapturePaused = false;
 let resumeCaptureAfterPlayback = false;
 let manuallyMuted = false;
 let quietUntil = 0;
+let lastBufferStart = 0;
 
 const callerName = (document.querySelector('.call-center h1') || {}).textContent || '';
 const setStatus = (text, state = 'connecting') => {
@@ -114,6 +132,7 @@ const scheduleBuffer = buffer => {
   // When the queue has run dry (start of a reply, or the network fell
   // behind), hold a small cushion so phone-network jitter doesn't break the voice.
   if (playhead < context.currentTime + 0.005) playhead = context.currentTime + 0.2;
+  lastBufferStart = playhead;
   source.start(playhead);
   playhead += buffer.duration;
 };
@@ -237,14 +256,14 @@ const connect = () => {
     catch { setStatus('Microphone unavailable', 'error'); }
   };
   ws.onmessage = event => {
-    if (event.data instanceof ArrayBuffer) { ttsActive = true; if (!document.body.classList.contains('speaking')) setStatus('Talking', 'connected'); processBinaryChunk(event.data); return; }
+    if (event.data instanceof ArrayBuffer) { if (!ttsActive) musicArmed = true; ttsActive = true; if (!document.body.classList.contains('speaking')) setStatus('Talking', 'connected'); processBinaryChunk(event.data); if (musicArmed) { musicArmed = false; startReplyMusic(lastBufferStart); } return; }
     try {
       const message = JSON.parse(event.data);
-      if (message.type === 'tts_start') { stopMusic(200); ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; setStatus('Talking', 'connected'); }
+      if (message.type === 'tts_start') { stopMusic(200); musicArmed = true; pendingFinish = false; ttsActive = true; ttsSampleRate = message.sample_rate ?? 16000; setStatus('Talking', 'connected'); }
       if (message.type === 'capture_pause') { resumeCaptureAfterPlayback = false; backendCapturePaused = true; syncCapture(); }
       if (message.type === 'capture_resume') { resumeCaptureAfterPlayback = true; resumeAfterPlayback(); }
       if (message.type === 'tts_end') {
-        scheduleMusicSwell();
+        finishReplyMusic();
         const pending = [...sourceEndPromises];
         const finish = () => { ttsActive = false; setStatus('Listening', 'connected'); if (resumeCaptureAfterPlayback) resumeAfterPlayback(); };
         if (pending.length) Promise.all(pending).then(finish); else finish();
