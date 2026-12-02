@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1800" role="img" aria-labelledby="title description">
+  <title id="title">Creator portrait placeholder</title>
+  <desc id="description">Replace this placeholder with a creator portrait.</desc>
+  <rect width="1200" height="1800" fill="#eaeade"/>
+  <circle cx="600" cy="620" r="230" fill="#c6e844"/>
+  <path d="M210 1500c40-360 235-580 390-580s350 220 390 580" fill="#c6e844"/>
+  <text x="600" y="1660" text-anchor="middle" fill="#20251b" font-family="system-ui, sans-serif" font-size="42" font-weight="600">ADD CREATOR PORTRAIT</text>
+</svg>

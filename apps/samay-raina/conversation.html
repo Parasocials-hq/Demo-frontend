@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta http-equiv="Cache-Control" content="no-store">
+  <meta name="theme-color" content="#171D14">
+  <title>Samay Raina call — Parasocials</title>
+  
+  <style>
+@font-face{font-family:CallDisplay;src:url('/samay-raina/assets/bricolage-grotesque-600.ttf')}
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;background:#171D14;color:#F5F2E8;font:16px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif}
+button{font:inherit;color:inherit}
+.video-call{position:relative;isolation:isolate;overflow:hidden;width:min(480px,100%);height:100svh;margin:0 auto;padding:10px 20px calc(22px + env(safe-area-inset-bottom));display:grid;grid-template-rows:auto minmax(0,1fr) auto auto}
+.portrait{position:absolute;inset:0 0 auto 0;height:76%;z-index:-1;overflow:hidden;background:#232a1e}
+.portrait .avatar{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 18%;transition:transform 6s ease}
+.portrait::after{content:"";position:absolute;inset:0;background:linear-gradient(to bottom,#171D14a6 0%,#171D1400 18%,#171D1400 46%,#171D14cc 80%,#171D14 100%)}
+body.speaking .portrait .avatar{transform:scale(1.03)}
+.call-header{display:flex;align-items:center;gap:8px;height:44px}
+.back{appearance:none;border:0;background:transparent;color:#F5F2E8;font-size:30px;line-height:1;padding:0 6px 0 0;cursor:pointer}
+.brand{height:34px;margin-left:-6px}
+.time-left{margin-left:auto;display:inline-flex;align-items:center;gap:6px;color:#F5F2E8cc;font-size:.9rem;font-variant-numeric:tabular-nums}
+.time-left svg{width:17px;height:17px;fill:currentColor;fill-rule:evenodd}
+.countdown{font-weight:600;color:#F5F2E8}
+.call-center{text-align:center;padding:0 0 26px}
+.call-center h1{font:600 clamp(32px,9vw,42px)/1.05 CallDisplay,system-ui;letter-spacing:-.02em;margin:0;text-shadow:0 2px 18px #0006}
+.connected{display:inline-flex;align-items:center;gap:10px;margin:10px 0 0;color:#F5F2E8d9;font-size:.98rem}
+.bars{display:inline-flex;align-items:center;gap:3px;height:18px}
+.bars i{width:3.5px;height:6px;border-radius:2px;background:#C9ED42}
+.bars i:nth-child(2),.bars i:nth-child(3){height:12px}
+body.speaking .bars i{animation:eq .9s ease-in-out infinite}
+body.speaking .bars i:nth-child(2){animation-delay:-.3s}body.speaking .bars i:nth-child(3){animation-delay:-.6s}body.speaking .bars i:nth-child(4){animation-delay:-.15s}
+@keyframes eq{0%,100%{height:5px}50%{height:18px}}
+.connected:has([data-state=error]) .bars i{background:#e5484d}
+.tagline{margin:8px auto 0;max-width:30ch;color:#F5F2E899;font-size:.9rem}
+.call-controls{display:flex;justify-content:center;align-items:flex-start;gap:64px}
+.call-controls>div{display:flex;flex-direction:column;align-items:center}
+.round-control,.hang-up{appearance:none;width:64px;height:64px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer}
+.round-control{background:#F5F2E81f;color:#F5F2E8;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.round-control svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.round-control[aria-pressed=true],#mute-button.is-muted{background:#F5F2E8;color:#171D14}
+#mute-button .mute-slash{opacity:0;transition:opacity .15s ease}#mute-button.is-muted .mute-slash{opacity:1}
+.hang-up{background:#e5484d;color:#fff;box-shadow:0 10px 26px -8px #e5484daa}
+.hang-up svg{width:30px;height:30px;fill:currentColor}
+.ctl-label{display:block;margin-top:9px;font-size:.8rem;color:#F5F2E8b3}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main class="video-call">
+    <div class="portrait"><img class="avatar" src="/samay-raina/assets/portrait.jpg?v=1" alt="Portrait of Samay Raina"></div>
+    <header class="call-header">
+      <button class="back" type="button" aria-label="Back to creator">‹</button>
+      <img class="brand" src="/samay-raina/assets/parasocials-logo.svg" alt="parasocials">
+      <span class="time-left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 100 20 10 10 0 000-20zm0 18a8 8 0 110-16 8 8 0 010 16zm.5-13H11v6l5.2 3.1.8-1.3-4.5-2.6z"/></svg><time id="timer" class="countdown" datetime="PT15M">15:00</time> left</span>
+    </header>
+    <div></div>
+    <section class="call-center" aria-live="polite">
+      <h1>Samay Raina</h1>
+      <div class="connected"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="connection-status" data-state="connecting">Connecting…</span></div>
+      <p class="tagline">Bhai, kya karte ho?</p>
+    </section>
+    <footer class="call-controls">
+      <div><button id="mute-button" class="round-control" type="button" aria-label="Mute microphone" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17v4M8.5 21h7"/><path class="mute-slash" d="M4 4l16 16"/></svg></button><span class="ctl-label">Mute</span></div>
+      <div><button class="hang-up" type="button" aria-label="End call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 010-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.72c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.27 11.27 0 00-2.67-1.85.996.996 0 01-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></svg></button><span class="ctl-label">End call</span></div>
+    </footer>
+  </main>
+  <script src="/api/config.js"></script>
+  <script src="/samay-raina/config.js?v=20261201b"></script>
+  <script src="/samay-raina/call.js?v=20261130c"></script>
+</body>
+</html>
