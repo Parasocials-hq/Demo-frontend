@@ -265,7 +265,9 @@ const endCall = () => {
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
   stopMusic(0);
   stopPlaybackImmediately();
-  location.href = '/osho/';
+  // Back to the profile: step back in history when that is where they came from (so Back from the profile never reopens the call), otherwise replace this page.
+  try { if (document.referrer && new URL(document.referrer).pathname === '/osho/' && history.length > 1) { history.back(); return; } } catch (_) { /* fall through */ }
+  location.replace('/osho/');
 };
 
 drawTimer();

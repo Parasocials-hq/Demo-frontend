@@ -205,7 +205,9 @@ const endCall = () => {
   mic?.stop(); mic = null;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
   stopPlaybackImmediately();
-  location.href = '/samay-raina/';
+  // Back to the profile: step back in history when that is where they came from (so Back from the profile never reopens the call), otherwise replace this page.
+  try { if (document.referrer && new URL(document.referrer).pathname === '/samay-raina/' && history.length > 1) { history.back(); return; } } catch (_) { /* fall through */ }
+  location.replace('/samay-raina/');
 };
 
 drawTimer();
