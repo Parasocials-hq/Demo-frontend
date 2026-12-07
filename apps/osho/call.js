@@ -8,10 +8,12 @@ let mode = 'real';
 let switching = false;
 const modeUrl = () => (mode === 'reel' ? BACKEND_WS_URL.replace(/\/osho$/, '/osho-reel') : BACKEND_WS_URL);
 
-// Reel mode: the music plays the whole time, looping, on its own audio context
-// (so interrupting him, which resets his playback, never touches it). Its level
-// follows the conversation: normal while nobody talks, lower under his voice,
-// lowest the moment the caller starts speaking.
+// Reel mode: the music plays the whole time, looping, through the SAME audio
+// output as his voice. A second audio context gets muted on phones once the
+// mic is open (Samsung Internet / Android call audio), so the music went silent
+// there. Interrupting him now stops only his voice, never this output, so the
+// music keeps going. Its level follows the conversation: normal while nobody
+// talks, lower under his voice, lowest the moment the caller starts speaking.
 const MUSIC_LEVEL = { idle: 0.4, talk: 0.28, user: 0.07 };
 let musicCtx = null, musicGain = null, musicSrc = null, musicBytes = null, musicLevelNow = 'idle';
 let callerTalking = false;
@@ -30,13 +32,10 @@ const startMusic = async () => {
   if (mode !== 'reel' || musicSrc || musicStarting || !musicBytes) return;
   musicStarting = true;
   try {
-  if (!musicCtx || musicCtx.state === 'closed') {
-    const Ctor = window.AudioContext || window.webkitAudioContext;
-    musicCtx = new Ctor();
-  }
+  musicCtx = getAudioContext();
   if (musicCtx.state === 'suspended') { try { await musicCtx.resume(); } catch { /* needs a tap */ } }
   const buf = await musicCtx.decodeAudioData(musicBytes.slice(0));
-  if (mode !== 'reel' || musicSrc) return;
+  if (mode !== 'reel' || musicSrc || musicCtx !== outputContext) return;
   musicGain = musicCtx.createGain();
   musicGain.gain.value = 0;
   musicGain.connect(musicCtx.destination);
@@ -59,7 +58,7 @@ const stopMusic = (ms = 300) => {
   musicSrc = null;
 };
 // Phones only allow audio after a tap: resume the music context on the first one.
-document.addEventListener('pointerdown', () => { if (musicCtx && musicCtx.state === 'suspended') musicCtx.resume(); if (mode === 'reel') startMusic(); });
+document.addEventListener('pointerdown', () => { if (outputContext && outputContext.state === 'suspended') outputContext.resume(); if (mode === 'reel') startMusic(); });
 
 const timer = document.querySelector('#timer');
 const status = document.querySelector('#connection-status');
@@ -122,12 +121,18 @@ const scheduleBuffer = buffer => {
   playhead += buffer.duration;
 };
 
+// Cuts his voice at once. The output itself stays open (the reel music lives on
+// it); only closeOutput(), when the call ends, shuts it down.
 const stopPlaybackImmediately = () => {
   sourceNodes.forEach(node => { try { node.stop(0); } catch { /* already stopped */ } });
   sourceNodes = [];
   sourceEndPromises = [];
+  playhead = outputContext ? outputContext.currentTime : 0;
+};
+const closeOutput = () => {
+  stopPlaybackImmediately();
   if (outputContext && outputContext.state !== 'closed') outputContext.close();
-  outputContext = null;
+  outputContext = null; musicCtx = null; musicSrc = null; musicGain = null;
   playhead = 0;
 };
 
@@ -270,7 +275,7 @@ const endCall = () => {
   mic?.stop(); mic = null;
   if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) ws.close();
   stopMusic(0);
-  stopPlaybackImmediately();
+  closeOutput();
   // Back to the profile: step back in history when that is where they came from (so Back from the profile never reopens the call), otherwise replace this page.
   try { if (document.referrer && new URL(document.referrer).pathname === '/osho/' && history.length > 1) { history.back(); return; } } catch (_) { /* fall through */ }
   location.replace('/osho/');
