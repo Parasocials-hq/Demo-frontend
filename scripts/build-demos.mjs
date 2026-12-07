@@ -24,7 +24,9 @@ for (const slug of (await readdir(appsDir, { withFileTypes: true }))
 // Analytics on every demo page: copy shared/analytics.js to /analytics.js and
 // load it first in each page's <head> (before call.js opens the WebSocket).
 await cp(join(root, 'shared', 'analytics.js'), join(outputDir, 'analytics.js'));
+await cp(join(root, 'shared', 'voicegate.js'), join(outputDir, 'voicegate.js'));
 const ANALYTICS_TAG = '<script src="/analytics.js?v=20261205a"></script>';
+const VOICE_TAG = '<script src="/voicegate.js?v=20261207a"></script>';
 const htmlFiles = async dir => (await readdir(dir, { withFileTypes: true, recursive: true }))
   .filter(entry => entry.isFile() && entry.name.endsWith('.html'))
   .map(entry => join(entry.parentPath ?? entry.path, entry.name));
@@ -32,8 +34,11 @@ let tagged = 0;
 for (const file of await htmlFiles(outputDir)) {
   const html = await readFile(file, 'utf8');
   if (html.includes('/analytics.js') || !/<head[^>]*>/i.test(html)) continue;
+  // Call pages also get the voice gate, before call.js runs.
+  const extra = /conversation\.html$/.test(file) ? `
+  ${VOICE_TAG}` : '';
   await writeFile(file, html.replace(/<head[^>]*>/i, match => `${match}
-  ${ANALYTICS_TAG}`));
+  ${ANALYTICS_TAG}${extra}`));
   tagged += 1;
 }
 console.log(`Analytics added to ${tagged} pages`);

@@ -121,6 +121,11 @@ const startStreamingMic = async socket => {
   let noiseFloor = 0;
   let sinceFloor = 0;
   let streamStartTime = performance.now();
+  // While the persona is talking, only a human voice may interrupt her
+  // (shared/voicegate.js); bangs, clicks and clatter no longer do. When she
+  // is quiet, any speech still starts the caller's turn, even a short "yes".
+  const voiceGate = window.createVoiceGate ? window.createVoiceGate() : null;
+  let voiceHeard = 0;
   let paused = false;
   let sampleBuffer = new Float32Array(0);
   const FRAME_SIZE = 320;
@@ -149,7 +154,7 @@ const startStreamingMic = async socket => {
     if (rms >= threshold) {
       lastSpeechTs = now;
       if (!loudSince) loudSince = now;
-      if (!isSpeaking && now - loudSince >= 120 && now > quietUntil) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); }
+      if (!isSpeaking && ((voiceGate && ttsActive) ? voiceHeard >= 9 : now - loudSince >= 120) && now > quietUntil) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); }
     } else {
       if (now - lastSpeechTs > 80) loudSince = 0;
       if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
@@ -160,6 +165,7 @@ const startStreamingMic = async socket => {
     while (sampleBuffer.length - offset >= FRAME_SIZE) {
       const pcm16 = new Int16Array(FRAME_SIZE);
       for (let i = 0; i < FRAME_SIZE; i += 1) { const s = Math.max(-1, Math.min(1, sampleBuffer[offset + i])); pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7fff; }
+      if (voiceGate) voiceHeard = voiceGate(sampleBuffer.subarray(offset, offset + FRAME_SIZE), threshold);
       socket.send(pcm16.buffer); offset += FRAME_SIZE;
     }
     sampleBuffer = sampleBuffer.slice(offset);
