@@ -152,9 +152,11 @@ const startStreamingMic = async socket => {
     // right after a tap on the call buttons never counts: the finger's thump
     // lands next to the mic just before Mute registers.
     if (rms >= threshold) {
-      lastSpeechTs = now;
+      // Once the caller is talking, only a human voice keeps the turn open:
+      // claps, bangs or music after their last word no longer stop it ending.
+      if (!voiceGate || !isSpeaking || voiceHeard >= 3) lastSpeechTs = now;
       if (!loudSince) loudSince = now;
-      if (!isSpeaking && ((voiceGate && ttsActive) ? voiceHeard >= 9 : now - loudSince >= 120) && now > quietUntil) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); }
+      if (!isSpeaking && (voiceGate ? voiceHeard >= (ttsActive ? 9 : 3) : now - loudSince >= 120) && now > quietUntil) { isSpeaking = true; socket.send(JSON.stringify({ type: 'speech_start' })); }
     } else {
       if (now - lastSpeechTs > 80) loudSince = 0;
       if (isSpeaking && now - lastSpeechTs >= silenceMs) { isSpeaking = false; socket.send(JSON.stringify({ type: 'speech_end' })); }
